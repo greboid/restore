@@ -49,21 +49,39 @@ the `containers` organisation are not built.
 Forgejo must already be running with its repositories restored, see
 [Restoring Forgejo](#restoring-forgejo).
 
+`git.mouse-lake.ts.net` has to lead to the restored instance in DNS, with a valid
+certificate, which `serve` of the `git` stack provides. An entry in `/etc/hosts` is
+not enough, as the build sandbox does not read it.
+
+Create a token on the host of the instance. This needs no login, so it works before
+the OIDC provider is back:
+
+```sh
+docker exec git-forgejo-1 /usr/bin/forgejo admin user generate-access-token \
+  --username greboid --token-name bootstrap --scopes write:package,write:repository --raw
+```
+
+`write:repository` is only used to start `bootstrap.yml`. Delete the token afterwards.
+
 1. On an arm64 machine, publish the aarch64 packages of the `armrunner` stack and
    of its host, `pi-host`. This comes first as the runner images are published for
-   both architectures at once:
+   both architectures at once, and fail with `does not offer` without them:
 
    ```sh
-   USERNAME=... PASSWORD=<token> ./bootstrap.sh
+   USERNAME=greboid PASSWORD=<token> ./bootstrap.sh
    ```
 
 2. On an x86_64 machine, run the same command. It publishes the x86_64 packages
    and the images of the `git` stack, Forgejo and its runner included.
-3. Run `bootstrap.yml` of `packages/alpine-release` by hand. It builds every
-   unarchived recipe the registry lacks, stops before the runner's 3 hour job limit
-   and publishes what it built. Run it again until nothing is listed as failed or
-   out of time.
+   It then starts `bootstrap.yml` of `packages/alpine-release`.
+3. Make sure a runner is up. `bootstrap.yml` builds every unarchived recipe the
+   registry lacks, stops before the runner's 3 hour job limit and publishes what it
+   built. Run it again by hand until nothing is listed as failed or out of time.
 4. Run the `build` workflows of the other containers and of the OS images.
+
+To log in to the web page before the OIDC provider is back, set a password with
+`forgejo admin user change-password --username greboid --password ...` in the same
+container.
 
 Packages already in the registry are skipped, so the script can be rerun. If the
 instance has a new package key, the script stops and says which key to replace

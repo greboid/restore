@@ -16,15 +16,17 @@
 #   USERNAME=you PASSWORD=token ./bootstrap.sh IMAGE...   # just these images
 #
 # Needs curl, podman or docker, and a token that can write packages to the
-# packages and containers organisations. Set APK_SIGNING_KEY to sign the packages
-# with the usual key instead of a throwaway one. SERVER overrides the instance URL.
-# STACK names another stack. EXTRA_PACKAGES names packages to build that no image
-# needs. PACKAGES_ONLY=1 stops before the images.
+# packages and containers organisations. If it can write repositories as well,
+# bootstrap.yml is started once the default set is published on x86_64.
+# Set APK_SIGNING_KEY to sign the packages with the usual key instead of a
+# throwaway one. SERVER overrides the instance URL. STACK names another stack.
+# EXTRA_PACKAGES names packages to build that no image needs. PACKAGES_ONLY=1
+# stops before the images.
 set -eu
 
 case ${1:-} in
 -h | --help)
-	sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
 	exit 0
 	;;
 esac
@@ -127,6 +129,16 @@ build_package() {
 	upload "$main"
 }
 
+# Starts bootstrap.yml, which builds the other packages. It waits for a runner.
+start_workflow() {
+	code=$(api -o response -w '%{http_code}' -H 'Content-Type: application/json' -d '{"ref":"main"}' \
+		"$SERVER/api/v1/repos/packages/alpine-release/actions/workflows/bootstrap.yml/dispatches") || code=failed
+	case $code in
+	20?) step "done: started bootstrap.yml of packages/alpine-release" ;;
+	*) step "done: run bootstrap.yml of packages/alpine-release by hand, starting it returned $code: $(cat response 2>/dev/null)" ;;
+	esac
+}
+
 build_image() {
 	add_arch "images/$1/apko.yaml"
 	depbot migrate-alpine "images/$1" --alpine-release "$release" --forgejo-url "$SERVER"
@@ -138,7 +150,9 @@ build_image() {
 arch=$(apk --print-arch)
 # The architecture depbot reads indexes for.
 export APK_ARCH="$arch"
+default=
 if [ $# -eq 0 ]; then
+	default=1
 	case $arch in
 	aarch64)
 		STACK="${STACK:-armrunner}"
@@ -208,4 +222,8 @@ echo "$ORG_REPO" >>/etc/apk/repositories
 apk add -q --update-cache apko apko-publish
 printf '%s' "$PASSWORD" | apko login "${SERVER#*://}" -u "$USERNAME" --password-stdin
 for i; do build_image "$i"; done
-step "done: bootstrap.yml can now run"
+if [ -n "$default" ]; then
+	start_workflow
+else
+	step "done: the images are published"
+fi
