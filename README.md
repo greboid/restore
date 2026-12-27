@@ -3,6 +3,8 @@
 Restores the Forgejo instance from its backup and GHCR image mirrors, then rebuilds
 its package registry and images from source.
 
+While Forgejo is down, this repository is at https://github.com/greboid/restore.
+
 ## Restoring Forgejo
 
 Needs an x86_64 host with docker or podman, a copy of `servers/stacks` and the
