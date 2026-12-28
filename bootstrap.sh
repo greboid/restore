@@ -37,7 +37,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 if [ -z "${BOOTSTRAP_CONTAINER:-}" ]; then
 	engine=$(command -v podman || command -v docker) || { echo "podman or docker is required" >&2; exit 1; }
-	config=$(curl -fsSL --retry 3 "$SERVER/packages/alpine-release/raw/branch/main/release.yaml")
+	config=$(curl -fsSL --retry 3 "$SERVER/packages/alpine-release/raw/branch/master/release.yaml")
 	release=$(printf '%s\n' "$config" | sed -n 's/^alpine-release: *"\([0-9.]*\)"$/\1/p')
 	[ -n "$release" ] || { echo "release.yaml of packages/alpine-release names no release" >&2; exit 1; }
 	# melange's bubblewrap sandbox needs the privileges.
@@ -131,7 +131,7 @@ build_package() {
 
 # Starts bootstrap.yml, which builds the other packages. It waits for a runner.
 start_workflow() {
-	code=$(api -o response -w '%{http_code}' -H 'Content-Type: application/json' -d '{"ref":"main"}' \
+	code=$(api -o response -w '%{http_code}' -H 'Content-Type: application/json' -d '{"ref":"master"}' \
 		"$SERVER/api/v1/repos/packages/alpine-release/actions/workflows/bootstrap.yml/dispatches") || code=failed
 	case $code in
 	20?) step "done: started bootstrap.yml of packages/alpine-release" ;;
